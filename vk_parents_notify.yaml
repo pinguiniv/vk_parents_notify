@@ -1,0 +1,411 @@
+blueprint:
+  name: VK Parents Notify — универсальные уведомления
+  description: >-
+    Универсальный сценарий VK Parents Notify: дополнительные триггеры (ИЛИ), команда
+    VK через Long Poll, независимые условия, конструктор сообщения, снимки
+    камер, задержка, защита от частых повторов и дополнительные действия.
+    Для входящих команд интеграция VK Notify должна работать в режиме Long Poll.
+  domain: automation
+  author: OpenAI
+  homeassistant:
+    min_version: 2025.8.0
+
+  input:
+    trigger_section:
+      name: '1. Запуск автоматизации'
+      icon: mdi:flash
+      description: Любой из дополнительных триггеров запускает сценарий. Команда VK — отдельный вариант запуска.
+      input:
+        extra_triggers:
+          name: Дополнительные триггеры
+          description: >-
+            Добавьте любое количество триггеров. Они объединяются по логике ИЛИ.
+            Можно использовать время, состояния, датчики, числовые пороги и события.
+          default: []
+          selector:
+            trigger: {}
+        enable_vk_command:
+          name: Разрешить запуск командой из VK
+          default: false
+          selector:
+            boolean: {}
+        vk_commands:
+          name: Команды VK
+          description: >-
+            Добавьте одну или несколько команд без слеша, например status и домой.
+            В VK отправлять можно как /status или /домой. События принимаются только
+            из выбранного чата.
+          default: []
+          selector:
+            text:
+              multiple: true
+        vk_notify_entity:
+          name: Чат VK Notify
+          description: Выберите единственный notify.vk_notify_... для этой автоматизации.
+          selector:
+            entity:
+              domain: notify
+              multiple: false
+
+    conditions_section:
+      name: '2. Дополнительные условия'
+      icon: mdi:filter
+      description: Проверяются после любого триггера. Настраиваются независимо от триггеров.
+      input:
+        additional_conditions:
+          name: Условия выполнения
+          description: >-
+            Оставьте пустым, чтобы не проверять дополнительные условия. Для И/ИЛИ
+            используйте визуальные группы Home Assistant внутри редактора условий.
+          default: []
+          selector:
+            condition: {}
+
+    timing_section:
+      name: '3. Задержка и защита от повторов'
+      icon: mdi:timer-cog
+      input:
+        delay_seconds:
+          name: Задержка перед отправкой (секунды)
+          description: После задержки дополнительные условия проверяются повторно.
+          default: 0
+          selector:
+            number:
+              min: 0
+              max: 3600
+              step: 1
+              mode: box
+              unit_of_measurement: s
+        cooldown_seconds:
+          name: Минимальный интервал между запусками (секунды)
+          description: 0 отключает ограничение. Интервал действует на всю автоматизацию.
+          default: 0
+          selector:
+            number:
+              min: 0
+              max: 86400
+              step: 1
+              mode: box
+              unit_of_measurement: s
+
+    message_section:
+      name: '4. Конструктор сообщения'
+      icon: mdi:message-text
+      description: >-
+        Добавляйте блоки в нужном порядке. Для простых сценариев используйте
+        текст и сущности; для сложных выражений предусмотрен блок Jinja.
+      input:
+        message_blocks:
+          name: Элементы сообщения
+          description: >-
+            Добавьте элементы и расположите их по порядку. Типы: обычный текст,
+            состояние сущности, атрибут сущности, условный текст или шаблон Jinja.
+          default: []
+          selector:
+            object:
+              multiple: true
+              fields:
+                type:
+                  label: Тип элемента
+                  required: true
+                  selector:
+                    select:
+                      options:
+                        - label: Обычный текст
+                          value: text
+                        - label: Состояние сущности
+                          value: entity_state
+                        - label: Атрибут сущности
+                          value: entity_attribute
+                        - label: Условный текст
+                          value: conditional_text
+                text:
+                  label: Текст
+                  selector:
+                    text:
+                      multiline: true
+                entity:
+                  label: Сущность
+                  selector:
+                    entity: {}
+                attribute:
+                  label: Атрибут сущности
+                  selector:
+                    text: {}
+                fallback:
+                  label: Текст, если значение недоступно
+                  selector:
+                    text:
+                      multiline: true
+                append_unit:
+                  label: Добавлять единицу измерения сущности
+                  selector:
+                    boolean: {}
+                suffix:
+                  label: Дополнительный суффикс
+                  selector:
+                    text: {}
+                condition_operator:
+                  label: Условие для условного текста
+                  selector:
+                    select:
+                      options:
+                        - label: Состояние равно значению
+                          value: state_is
+                        - label: Состояние не равно значению
+                          value: state_is_not
+                        - label: Число равно значению
+                          value: numeric_eq
+                        - label: Число больше значения
+                          value: numeric_gt
+                        - label: Число меньше значения
+                          value: numeric_lt
+                condition_value:
+                  label: Ожидаемое состояние или число
+                  selector:
+                    text: {}
+        message_mode:
+          name: Режим сообщения
+          default: builder
+          selector:
+            select:
+              options:
+                - label: Визуальный конструктор
+                  value: builder
+                - label: Один шаблон Jinja (расширенный режим)
+                  value: jinja
+        advanced_message_template:
+          name: Шаблон сообщения Jinja
+          description: Используется только в расширенном режиме. Доступны states(), state_attr(), now(), trigger и другие шаблонные возможности HA.
+          default: ''
+          selector:
+            template: {}
+        default_message:
+          name: Сообщение, если конструктор пустой
+          description: Обычное многострочное сообщение, используется как запасной текст при пустом конструкторе.
+          default: 'Уведомление Home Assistant'
+          selector:
+            text:
+              multiline: true
+        unavailable_text:
+          name: Текст для недоступных сущностей
+          description: Используется, если в блоке не задана собственная заглушка.
+          default: 'Нет данных'
+          selector:
+            text:
+              multiline: true
+        parse_mode:
+          name: Форматирование VK
+          default: html
+          selector:
+            select:
+              options:
+                - label: HTML
+                  value: html
+                - label: MarkdownV2
+                  value: markdownv2
+                - label: Обычный текст
+                  value: plain
+
+    camera_section:
+      name: '5. Фотографии с камер'
+      icon: mdi:camera
+      description: При выборе камер VK Notify отправит снимки одним сообщением с подписью.
+      input:
+        camera_entities:
+          name: Камеры для снимка
+          description: Необязательно. Можно выбрать одну или несколько камер Home Assistant.
+          default: []
+          selector:
+            entity:
+              domain: camera
+              multiple: true
+        camera_caption:
+          name: Подпись к фотографии
+          description: Если пусто, используется сформированное сообщение.
+          default: ''
+          selector:
+            text:
+              multiline: true
+        camera_send_mode:
+          name: Способ отправки снимков
+          description: >-
+            Для стандартной VK Notify выберите «Через файл»; для VK Notify Plus
+            можно выбрать прямую отправку с камеры (альбом одним сообщением).
+          default: snapshot_file
+          selector:
+            select:
+              options:
+                - label: Через файл (совместимо со стандартной VK Notify)
+                  value: snapshot_file
+                - label: Напрямую с камеры (VK Notify Plus)
+                  value: direct_camera
+        camera_snapshot_path:
+          name: Путь временного файла снимка
+          description: Используется в режиме «Через файл». Каталог должен быть разрешён для camera.snapshot и доступен VK Notify.
+          default: /config/www/vk_notify_snapshot.jpg
+          selector:
+            text: {}
+
+    actions_section:
+      name: '6. Дополнительные действия'
+      icon: mdi:cog-play
+      input:
+        additional_actions:
+          name: Действия Home Assistant
+          description: Выполняются после отправки сообщения или фотографии.
+          default: []
+          selector:
+            action: {}
+
+mode: single
+max_exceeded: silent
+
+triggers:
+  - triggers: !input extra_triggers
+  - trigger: event
+    event_type: vk_notify_command
+    id: vk_notify_command
+
+actions:
+  - variables:
+      vk_command_enabled: !input enable_vk_command
+      vk_command_list: !input vk_commands
+      vk_chat_entity: !input vk_notify_entity
+      vk_cooldown_seconds: !input cooldown_seconds
+      vk_message_blocks: !input message_blocks
+      vk_unavailable_text: !input unavailable_text
+      vk_default_message: !input default_message
+      vk_message_mode: !input message_mode
+      vk_camera_entities: !input camera_entities
+      vk_camera_caption: !input camera_caption
+      vk_camera_send_mode: !input camera_send_mode
+      vk_camera_snapshot_path: !input camera_snapshot_path
+      vk_additional_actions: !input additional_actions
+  - condition: template
+    value_template: >-
+      {% if trigger is not defined or trigger is none or trigger.id != 'vk_notify_command' %}
+        true
+      {% else %}
+        {% set wanted = vk_command_list | map('string') | map('trim') | map('regex_replace', '^/', '') | map('lower') | list %}
+        {% set received = trigger.event.data.command | default('') | string | trim | regex_replace('^/', '') | lower %}
+        {{ vk_command_enabled and received != '' and received in wanted
+           and trigger.event.data.entity_id | default('') == vk_chat_entity }}
+      {% endif %}
+  - condition: template
+    value_template: >-
+      {% set last = this.attributes.last_triggered | default(none) %}
+      {{ vk_cooldown_seconds | float(0) <= 0 or last is none
+         or (as_timestamp(now()) - as_timestamp(last)) >= (vk_cooldown_seconds | float(0)) }}
+  - delay:
+      seconds: !input delay_seconds
+  - condition: and
+    conditions: !input additional_conditions
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ vk_message_mode == 'jinja' }}"
+        sequence:
+          - variables:
+              vk_message: !input advanced_message_template
+    default:
+      - variables:
+          vk_message: >-
+            {% set blocks = vk_message_blocks %}
+            {% if blocks | length == 0 %}
+              {{ vk_default_message }}
+            {% else %}
+              {% set ns = namespace(parts=[]) %}
+              {% for block in blocks %}
+                {% set kind = block.get('type', 'text') %}
+                {% set value = '' %}
+                {% if kind == 'text' %}
+                  {% set value = block.get('text', '') %}
+                {% elif kind == 'entity_state' %}
+                  {% set entity = block.get('entity', '') %}
+                  {% set value = states(entity) if entity else '' %}
+                  {% if value in ['', 'unknown', 'unavailable', 'none'] %}
+                    {% set value = block.get('fallback') or vk_unavailable_text %}
+                  {% else %}
+                    {% if block.get('append_unit', false) %}
+                      {% set unit = state_attr(entity, 'unit_of_measurement') %}
+                      {% if unit %}{% set value = value ~ ' ' ~ unit %}{% endif %}
+                    {% endif %}
+                    {% if block.get('suffix', '') %}{% set value = value ~ block.get('suffix') %}{% endif %}
+                  {% endif %}
+                {% elif kind == 'entity_attribute' %}
+                  {% set entity = block.get('entity', '') %}
+                  {% set attr = block.get('attribute', '') %}
+                  {% set raw = state_attr(entity, attr) if entity and attr else none %}
+                  {% if raw is none or raw == '' %}
+                    {% set value = block.get('fallback') or vk_unavailable_text %}
+                  {% else %}
+                    {% set value = raw | string %}
+                    {% if block.get('suffix', '') %}{% set value = value ~ block.get('suffix') %}{% endif %}
+                  {% endif %}
+                {% elif kind == 'conditional_text' %}
+                  {% set entity = block.get('entity', '') %}
+                  {% set current = states(entity) if entity else '' %}
+                  {% set expected = block.get('condition_value', '') | string %}
+                  {% set op = block.get('condition_operator', 'state_is') %}
+                  {% set matched = false %}
+                  {% if op == 'state_is' %}{% set matched = current == expected %}
+                  {% elif op == 'state_is_not' %}{% set matched = current != expected and current not in ['', 'unknown', 'unavailable'] %}
+                  {% elif op == 'numeric_eq' and is_number(current) and is_number(expected) %}{% set matched = (current | float) == (expected | float) %}
+                  {% elif op == 'numeric_gt' and is_number(current) and is_number(expected) %}{% set matched = (current | float) > (expected | float) %}
+                  {% elif op == 'numeric_lt' and is_number(current) and is_number(expected) %}{% set matched = (current | float) < (expected | float) %}
+                  {% endif %}
+                  {% if matched %}{% set value = block.get('text', '') %}{% endif %}
+                {% endif %}
+                {% if value is not none and value | string | trim != '' %}
+                  {% set ns.parts = ns.parts + [value | string] %}
+                {% endif %}
+              {% endfor %}
+              {{ ns.parts | join('') }}
+            {% endif %}
+  - variables:
+      vk_final_caption: >-
+        {{ vk_camera_caption if vk_camera_caption | string | trim else vk_message }}
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ vk_camera_entities | length > 0 and vk_camera_send_mode == 'direct_camera' }}"
+        sequence:
+          - action: vk_notify.send_photo
+            target:
+              entity_id: !input vk_notify_entity
+            data:
+              camera_entity: !input camera_entities
+              message: "{{ vk_final_caption }}"
+              parse_mode: !input parse_mode
+      - conditions:
+          - condition: template
+            value_template: "{{ vk_camera_entities | length > 0 and vk_camera_send_mode == 'snapshot_file' }}"
+        sequence:
+          - repeat:
+              for_each: !input camera_entities
+              sequence:
+                - action: camera.snapshot
+                  target:
+                    entity_id: "{{ repeat.item }}"
+                  data:
+                    filename: !input camera_snapshot_path
+                - action: vk_notify.send_photo
+                  target:
+                    entity_id: !input vk_notify_entity
+                  data:
+                    file: !input camera_snapshot_path
+                    message: "{{ vk_final_caption }}"
+                    parse_mode: !input parse_mode
+    default:
+      - action: vk_notify.send_message
+        target:
+          entity_id: !input vk_notify_entity
+        data:
+          message: "{{ vk_message }}"
+          parse_mode: !input parse_mode
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ vk_additional_actions | length > 0 }}"
+        sequence: !input additional_actions
